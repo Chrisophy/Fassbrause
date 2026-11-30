@@ -2,7 +2,7 @@ name: Automatische News-Aktualisierung
 
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -10,11 +10,12 @@ permissions:
 
 concurrency:
   group: automatic-news-update-main
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   update-news:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
     - name: Code auschecken
       uses: actions/checkout@v4
@@ -25,6 +26,7 @@ jobs:
       uses: actions/setup-python@v5
       with:
         python-version: '3.x'
+        cache: 'pip'
 
     - name: Abhängigkeiten installieren
       run: |
@@ -32,33 +34,32 @@ jobs:
         pip install requests feedparser beautifulsoup4
 
     - name: Scraper ausführen
+      timeout-minutes: 3
       run: python fetch_news.py
 
     - name: Änderungen zurückschreiben
       run: |
         set -euo pipefail
         git config user.name 'github-actions[bot]'
-        git config user.email 'github-actions[bot@users.noreply.github.com'
+        git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
         git add news.json
-        
+
         if git diff --staged --quiet; then
           echo "Keine Änderungen an news.json gefunden. Überspringe Commit."
           exit 0
         fi
-        
+
         git commit -m "Automatisches Update der news.json"
-        
-        # Sicherstellen, dass der Branch aktuell ist und Konflikte/Race Conditions abgefangen werden
+
         for attempt in 1 2 3 4 5; do
-          git fetch origin main || true
-          git rebase origin/main || true
-          if git push origin HEAD:main; then
+          if git pull --rebase -X theirs origin main && git push origin HEAD:main; then
             echo "Änderungen erfolgreich veröffentlicht."
             exit 0
           fi
+          git rebase --abort 2>/dev/null || true
           echo "Push fehlgeschlagen, Versuch $attempt von 5..."
           sleep 3
         done
-        
+
         echo "Push nach 5 Versuchen fehlgeschlagen."
         exit 1
