@@ -2,7 +2,7 @@ name: Automatische News-Aktualisierung
 
 on:
   schedule:
-    - cron: '14,34,54 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 permissions:
